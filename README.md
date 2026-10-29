@@ -36,6 +36,9 @@ Requires a Go toolchain (matching `.go-version`) and `git` on PATH.
 # Clone the upstream tag and build node_exporter from source
 make build
 
+# Build and run upstream's unit, end-to-end and metrics/rules checks
+make test
+
 # Build and strip (default target; also produces debuginfo)
 make all
 
@@ -47,6 +50,7 @@ make clean
 its temporary build directory, checks it against the release's
 `sha256sums.txt`, and uses it instead of upstream's, so any promu in
 `$GOPATH/bin` is left alone. Set `PROMU_VERSION` to use a different release.
+`--test` fetches upstream's pinned `promtool` the same way.
 
 ## FIPS 140-3
 

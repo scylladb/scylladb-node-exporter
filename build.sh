@@ -9,7 +9,10 @@
 # the correct version and revision via `node_exporter --version` while being
 # compiled with our (newer) Go toolchain.
 #
-# Usage: ./build.sh [--output-dir DIR]
+# Usage: ./build.sh [--output-dir DIR] [--test]
+#
+# --test also runs upstream's unit, end-to-end and metrics/rules checks.
+# Perf collector tests skip unless kernel.perf_event_paranoid is 0.
 #
 
 set -euo pipefail
@@ -18,12 +21,17 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VERSION=$(sed 's/-.*//' "$SCRIPT_DIR/VERSION")
 REPO="https://github.com/prometheus/node_exporter"
 OUTPUT_DIR="${SCRIPT_DIR}/build"
+RUN_TESTS=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --output-dir)
             OUTPUT_DIR="$2"
             shift 2
+            ;;
+        --test)
+            RUN_TESTS=1
+            shift
             ;;
         *)
             echo "Unknown option: $1" >&2
@@ -59,17 +67,22 @@ fi
 # Build-private promu, passed to make as PROMU=, so $GOPATH/bin is untouched.
 PROMU_URL="https://github.com/prometheus/promu/releases/download/v${PROMU_VERSION}/promu-${PROMU_VERSION}.${PROMU_PLATFORM}.tar.gz"
 PROMU_BIN="$SRC_DIR/promu/promu-${PROMU_VERSION}.${PROMU_PLATFORM}/promu"
-PROMU_TARBALL="$(basename "$PROMU_URL")"
+# Download and unpack a release tarball (URL $1) into dir $2.
+fetch_release() {
+    local tarball url
+    tarball="$(basename "$1")"
+    mkdir -p "$2"
+    for url in "$1" "$(dirname "$1")/sha256sums.txt"; do
+        curl -fsSL --retry 5 --retry-delay 2 \
+            --connect-timeout 15 --max-time 300 \
+            -o "$2/$(basename "$url")" "$url"
+    done
+    # Catches corrupt or truncated downloads; the sums come from the same release.
+    (cd "$2" && awk -v f="$tarball" '$2 == f' sha256sums.txt | sha256sum -c -)
+    tar -xzf "$2/$tarball" -C "$2"
+}
 echo "Fetching promu v${PROMU_VERSION} from ${PROMU_URL} ..."
-mkdir -p "$SRC_DIR/promu"
-for url in "$PROMU_URL" "$(dirname "$PROMU_URL")/sha256sums.txt"; do
-    curl -fsSL --retry 5 --retry-delay 2 \
-        --connect-timeout 15 --max-time 300 \
-        -o "$SRC_DIR/promu/$(basename "$url")" "$url"
-done
-# Catches corrupt or truncated downloads; the sums come from the same release.
-(cd "$SRC_DIR/promu" && awk -v f="$PROMU_TARBALL" '$2 == f' sha256sums.txt | sha256sum -c -)
-tar -xzf "$SRC_DIR/promu/$PROMU_TARBALL" -C "$SRC_DIR/promu"
+fetch_release "$PROMU_URL" "$SRC_DIR/promu"
 
 # Bump the golang.org/x/* supplementary modules to their latest patched
 # releases before building. A latest-Go rebuild fixes Go stdlib CVEs; bumping
@@ -101,6 +114,22 @@ echo "Building node_exporter v${VERSION} with $(go version) (GOFIPS140=${GOFIPS1
 # shortcut: drops upstream's --config $(PROMU_CONF), fine on Linux where it is promu's
 # default .promu.yml; extra words in PROMU would re-trigger make's curl rule.
 make common-build PROMU="$PROMU_BIN"
+
+# Test before copying, so a failed run leaves no binary make treats as built.
+if [ "$RUN_TESTS" = "1" ]; then
+    echo "Running upstream tests with $(go version)"
+    # Same pinned-fetch for promtool; test-e2e rebuilds the binary, so pass PROMU too.
+    PROMTOOL_VERSION="$(sed -n 's/^PROMTOOL_VERSION *?= *//p' Makefile)"
+    PROMTOOL_URL="https://github.com/prometheus/prometheus/releases/download/v${PROMTOOL_VERSION}/prometheus-${PROMTOOL_VERSION}.${PROMU_PLATFORM}.tar.gz"
+    echo "Fetching promtool v${PROMTOOL_VERSION} from ${PROMTOOL_URL} ..."
+    fetch_release "$PROMTOOL_URL" "$SRC_DIR/promtool"
+    make test test-e2e checkmetrics checkrules PROMU="$PROMU_BIN" \
+        PROMTOOL="$SRC_DIR/promtool/prometheus-${PROMTOOL_VERSION}.${PROMU_PLATFORM}/promtool"
+    # Binary-running tests skip unless $GOPATH/bin/node_exporter exists; unset
+    # GOPATH so they use ./bin, keeping the module cache where it was.
+    mkdir -p bin && cp node_exporter bin/
+    GOMODCACHE="$(go env GOMODCACHE)" env -u GOPATH go test -count=1 .
+fi
 
 cp "$SRC_DIR/node_exporter/node_exporter" "$OUTPUT_DIR/node_exporter"
 cp "$SRC_DIR/node_exporter/LICENSE" "$OUTPUT_DIR/LICENSE"
