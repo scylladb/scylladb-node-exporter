@@ -6,15 +6,20 @@ BINARY := $(BUILD_DIR)/node_exporter
 STRIPPED := $(BUILD_DIR)/node_exporter.stripped
 DEBUGINFO := $(BUILD_DIR)/node_exporter.debug
 
-.PHONY: all build strip check-fips clean
+.PHONY: all build strip check-fips test clean
 
 all: strip
 
 build: $(BINARY)
 
 # Rebuild when a build input changes; switching GOFIPS140 needs `make clean`.
+# BUILD_FLAGS=--test tests the same tree the binary is built from (CI, release).
+# Phony then, so an up-to-date binary can't skip the tests and look like a pass.
+ifneq ($(filter --test,$(BUILD_FLAGS)),)
+.PHONY: $(BINARY)
+endif
 $(BINARY): build.sh VERSION .go-version
-	./build.sh --output-dir $(BUILD_DIR)
+	./build.sh --output-dir $(BUILD_DIR) $(BUILD_FLAGS)
 
 # Fail unless the binary is built with the FIPS module on by default (build.sh).
 check-fips: $(BINARY)
@@ -36,6 +41,9 @@ $(STRIPPED): $(BINARY)
 	cp $(BINARY) $(STRIPPED)
 	strip $(STRIPPED)
 	objcopy --add-gnu-debuglink=$(DEBUGINFO) $(STRIPPED)
+
+test:
+	./build.sh --output-dir $(BUILD_DIR)/test --test
 
 clean:
 	rm -rf $(BUILD_DIR)

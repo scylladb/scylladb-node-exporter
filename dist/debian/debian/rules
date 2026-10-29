@@ -7,6 +7,9 @@ override_dh_auto_build:
 	# otherwise build node_exporter from source.
 	[ -f build/node_exporter.stripped ] || $(MAKE) strip
 
+# Upstream tests already ran in the build job; `make test` would rebuild with an unpinned Go.
+override_dh_auto_test:
+
 override_dh_auto_clean:
 
 override_dh_auto_install:
