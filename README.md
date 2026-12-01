@@ -40,6 +40,44 @@ make all
 make clean
 ```
 
+## FIPS 140-3
+
+`build.sh` sets `GOFIPS140=v1.0.0` for the build, which selects the frozen,
+NIST-certified (CMVP Certificate #5247) [Go Cryptographic Module][go-fips]
+v1.0.0 and enables FIPS mode by default. The exporter therefore starts in FIPS
+mode with no runtime configuration, including on hosts whose kernel FIPS
+indicator (`/proc/sys/crypto/fips_enabled`) is off.
+
+Selecting the module at build time is what matters for compliance:
+`GODEBUG=fips140=on` can also enable FIPS mode at runtime, but only a
+`GOFIPS140` build links one of the frozen module versions rather than the
+in-tree, unvalidated `crypto/internal/fips140` sources. `GODEBUG=fips140=off`
+(for example in `/etc/sysconfig/scylla-node-exporter`) still opts out at
+runtime. To build a binary that neither defaults to FIPS mode nor carries a
+validated module, run `make clean && GOFIPS140=off make build`; `make clean` is
+needed because `make build` only re-runs when `build.sh`, `VERSION` or
+`.go-version` change.
+
+The module version is frozen at its certification point, so v1.0.0 is the
+crypto code of the Go 1.24 era: fixes made in later Go crypto releases do not
+reach these code paths, and scanners that read the Go toolchain version from
+the build info will not flag them. When `.go-version` moves to a Go release
+that ships a newer certified module (`cat $GOROOT/lib/fips140/certified.txt`),
+bump `GOFIPS140` to match; Go 1.27.5 ships v1.26.0 (CMVP Certificate #5581).
+`build.sh` prints a note when the pinned module is older than the toolchain's
+certified one.
+
+Because FIPS mode is built in, cryptographic code paths are limited to
+FIPS-approved algorithms where the Go module enforces it. The main visible
+effect is on TLS when the exporter is run with `--web.config.file`: SSLv3,
+TLS 1.0 and TLS 1.1 as well as non-approved cipher suites are unavailable.
+
+`make check-fips` asserts that the built binary's Go build info reports both
+`GOFIPS140=v1.0.0` and `DefaultGODEBUG=fips140=on`; CI and the release workflow
+run it so the FIPS build cannot regress silently.
+
+[go-fips]: https://go.dev/doc/security/fips140
+
 ## Container images
 
 Every tagged release publishes a multi-arch (amd64/arm64) OCI image to
@@ -58,7 +96,7 @@ GitHub issue if certification fails.
 ├── VERSION              # Package version (upstream-revision)
 ├── .go-version          # Pinned Go toolchain used to build
 ├── build.sh             # Clone upstream tag and build from source
-├── Makefile             # Build: build-from-source, strip, debuginfo
+├── Makefile             # Build: build-from-source, strip, debuginfo, FIPS check
 ├── dist/
 │   ├── redhat/          # RPM spec
 │   ├── debian/          # Debian packaging

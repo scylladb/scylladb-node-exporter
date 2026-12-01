@@ -64,7 +64,18 @@ if [ "${PATCH_DEPS:-1}" != "0" ]; then
     fi
 fi
 
-echo "Building node_exporter v${VERSION} with $(go version)"
+# Pinned NIST-certified FIPS 140-3 module (v1.0.0), on by default.
+# GOFIPS140=off opts out; see https://go.dev/doc/security/fips140.
+export GOFIPS140="${GOFIPS140:-v1.0.0}"
+
+# Warn when the toolchain ships a newer certified module than the pinned one.
+CERTIFIED="$(cat "$(go env GOROOT)/lib/fips140/certified.txt" 2>/dev/null || true)"
+case "$CERTIFIED" in
+    ""|"$GOFIPS140"*) ;;
+    *) echo "NOTE: this toolchain's certified FIPS module is ${CERTIFIED}, not ${GOFIPS140}" >&2 ;;
+esac
+
+echo "Building node_exporter v${VERSION} with $(go version) (GOFIPS140=${GOFIPS140})"
 make common-build
 
 cp "$SRC_DIR/node_exporter/node_exporter" "$OUTPUT_DIR/node_exporter"
