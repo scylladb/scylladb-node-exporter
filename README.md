@@ -40,6 +40,9 @@ make all
 make clean
 ```
 
+`build.sh` installs the pinned `promu` release (0.21.0) into `$GOPATH/bin` if
+it is missing or not the pinned version, using a download with retries.
+
 ## Container images
 
 Every tagged release publishes a multi-arch (amd64/arm64) OCI image to

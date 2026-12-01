@@ -49,9 +49,25 @@ echo "Cloning node_exporter v${VERSION} ..."
 git clone --depth 1 --branch "v${VERSION}" "$REPO" "$SRC_DIR/node_exporter"
 cd "$SRC_DIR/node_exporter"
 
-# Upstream's PROMU_VERSION ?= defers to the environment, so this bumps promu
-# from the 0.20.0 it pins to 0.21.0.
+# Fetch promu ourselves, with retries (upstream's bare `curl -s -L | tar`
+# fails the build on any download hiccup), and pin a newer version.
 export PROMU_VERSION="${PROMU_VERSION:-0.21.0}"
+PROMU_PLATFORM="$(go env GOHOSTOS)-$(go env GOHOSTARCH)"
+if [ -n "$(go env GOHOSTARM)" ]; then
+    PROMU_PLATFORM="${PROMU_PLATFORM}v$(go env GOHOSTARM)"
+fi
+PROMU_BIN="$(go env GOPATH | cut -d: -f1)/bin/promu"
+if [ ! -x "$PROMU_BIN" ] || [ "$(cat "${PROMU_BIN}.version" 2>/dev/null)" != "$PROMU_VERSION" ]; then
+    PROMU_URL="https://github.com/prometheus/promu/releases/download/v${PROMU_VERSION}/promu-${PROMU_VERSION}.${PROMU_PLATFORM}.tar.gz"
+    echo "Installing promu v${PROMU_VERSION} from ${PROMU_URL} ..."
+    mkdir -p "$(dirname "$PROMU_BIN")" "$SRC_DIR/promu"
+    curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
+        --connect-timeout 15 --max-time 300 \
+        -o "$SRC_DIR/promu/promu.tar.gz" "$PROMU_URL"
+    tar -xzf "$SRC_DIR/promu/promu.tar.gz" -C "$SRC_DIR/promu"
+    install -m 0755 "$SRC_DIR/promu/promu-${PROMU_VERSION}.${PROMU_PLATFORM}/promu" "$PROMU_BIN"
+    echo "$PROMU_VERSION" > "${PROMU_BIN}.version"
+fi
 
 # Bump the golang.org/x/* supplementary modules to their latest patched
 # releases before building. A latest-Go rebuild fixes Go stdlib CVEs; bumping
