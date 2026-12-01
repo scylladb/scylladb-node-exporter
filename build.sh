@@ -49,6 +49,10 @@ echo "Cloning node_exporter v${VERSION} ..."
 git clone --depth 1 --branch "v${VERSION}" "$REPO" "$SRC_DIR/node_exporter"
 cd "$SRC_DIR/node_exporter"
 
+# Upstream's PROMU_VERSION ?= defers to the environment, so this bumps promu
+# from the 0.20.0 it pins to 0.21.0.
+export PROMU_VERSION="${PROMU_VERSION:-0.21.0}"
+
 # Bump the golang.org/x/* supplementary modules to their latest patched
 # releases before building. A latest-Go rebuild fixes Go stdlib CVEs; bumping
 # these modules also clears the remaining dependency CVEs reported by scanners.
