@@ -9,7 +9,10 @@
 # the correct version and revision via `node_exporter --version` while being
 # compiled with our (newer) Go toolchain.
 #
-# Usage: ./build.sh [--output-dir DIR]
+# Usage: ./build.sh [--output-dir DIR] [--test]
+#
+# --test also runs upstream's unit, end-to-end and metrics/rules checks.
+# Perf collector tests skip unless kernel.perf_event_paranoid is 0.
 #
 
 set -euo pipefail
@@ -18,12 +21,17 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VERSION=$(sed 's/-.*//' "$SCRIPT_DIR/VERSION")
 REPO="https://github.com/prometheus/node_exporter"
 OUTPUT_DIR="${SCRIPT_DIR}/build"
+RUN_TESTS=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --output-dir)
             OUTPUT_DIR="$2"
             shift 2
+            ;;
+        --test)
+            RUN_TESTS=1
+            shift
             ;;
         *)
             echo "Unknown option: $1" >&2
@@ -77,6 +85,16 @@ esac
 
 echo "Building node_exporter v${VERSION} with $(go version) (GOFIPS140=${GOFIPS140})"
 make common-build
+
+# Test before copying, so a failed run leaves no binary make treats as built.
+if [ "$RUN_TESTS" = "1" ]; then
+    echo "Running upstream tests with $(go version)"
+    make test test-e2e checkmetrics checkrules
+    # Binary-running tests skip unless $GOPATH/bin/node_exporter exists; unset
+    # GOPATH so they use ./bin, keeping the module cache where it was.
+    mkdir -p bin && cp node_exporter bin/
+    GOMODCACHE="$(go env GOMODCACHE)" env -u GOPATH go test -count=1 .
+fi
 
 cp "$SRC_DIR/node_exporter/node_exporter" "$OUTPUT_DIR/node_exporter"
 cp "$SRC_DIR/node_exporter/LICENSE" "$OUTPUT_DIR/LICENSE"

@@ -26,6 +26,9 @@ permissions:
 
 jobs:
   build:
+    # Runs upstream test code and fetched tools; keep the write token out of reach.
+    permissions:
+      contents: read
     strategy:
       matrix:
         include:
@@ -52,8 +55,11 @@ jobs:
         with:
           go-version-file: .go-version
 
-      - name: Build binary from source
-        run: make strip
+      - name: Allow perf_event access for perf collector tests
+        run: sudo sysctl -w kernel.perf_event_paranoid=0
+
+      - name: Build and test binary from source
+        run: make strip BUILD_FLAGS=--test
 
       - name: Verify FIPS 140-3 mode
         run: make check-fips

@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [master, 'branch-*']
 
+permissions:
+  contents: read
+
 jobs:
   build:
     # Explicit name so the check is "build (<arch>)", matching the repository
@@ -28,8 +31,11 @@ jobs:
         with:
           go-version-file: .go-version
 
-      - name: Build node_exporter from source
-        run: make build
+      - name: Allow perf_event access for perf collector tests
+        run: sudo sysctl -w kernel.perf_event_paranoid=0
+
+      - name: Build and test node_exporter from source
+        run: make build BUILD_FLAGS=--test
 
       - name: Extract and strip binary
         run: make strip
