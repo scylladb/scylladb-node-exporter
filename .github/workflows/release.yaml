@@ -45,8 +45,13 @@ jobs:
 
       - name: Set version
         id: version
+        env:
+          # Through env, not inline, since the dispatch input is free text.
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          scripts/check-version.sh
+          # Every packaging, upload and image job needs this one, so a tag that
+          # does not match VERSION stops the release before anything is published.
+          scripts/check-version.sh "$TAG"
           VERSION=$(sed 's/-.*//' VERSION)
           RELEASE=$(sed 's/^[^-]*-//' VERSION)
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"

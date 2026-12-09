@@ -17,6 +17,9 @@ The version follows the upstream node_exporter version with a ScyllaDB packaging
 - Format: `<upstream_version>-<revision>` (e.g. `1.11.1-1`)
 - The upstream version is in the `VERSION` file
 - The Go toolchain used to build is pinned in `.go-version`
+- A release is tagged `v<VERSION>` (e.g. `v1.11.1-1`), on a commit whose
+  `VERSION` holds that version: the release workflow fails on any other tag,
+  as the packages take their version from `VERSION`, not from the tag
 
 The packaging revision is bumped (e.g. `1.11.1-1` → `1.11.1-2`) when the
 upstream node_exporter source is unchanged but the binary is rebuilt with a
