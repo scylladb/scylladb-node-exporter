@@ -1,5 +1,5 @@
 #!/bin/bash
-# Shared by ci.yaml and release.yaml so PR CI accepts exactly what the release accepts.
+# Shared by ci.yaml and release.yaml so both apply the same VERSION format check.
 # Usage: check-version.sh [release-tag]
 # With a release tag, also require it to be v<VERSION>: the packages take their
 # version from VERSION, not from the tag, so a tag pushed before the VERSION bump
