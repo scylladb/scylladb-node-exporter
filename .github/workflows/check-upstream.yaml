@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
 
       - name: Determine current and latest versions
         id: check
@@ -63,9 +65,12 @@ jobs:
 
       - name: Apply updates
         if: steps.check.outputs.action != 'none'
+        env:
+          NEW_VERSION: ${{ steps.check.outputs.new_version }}
+          LATEST_GO: ${{ steps.check.outputs.latest_go }}
         run: |
-          echo "${{ steps.check.outputs.new_version }}" > VERSION
-          echo "${{ steps.check.outputs.latest_go }}" > .go-version
+          echo "$NEW_VERSION" > VERSION
+          echo "$LATEST_GO" > .go-version
 
       - name: Create Pull Request (node_exporter upgrade)
         if: steps.check.outputs.action == 'upstream'
