@@ -25,6 +25,9 @@ override_dh_auto_install:
 override_dh_installinit:
 	dh_installinit --no-start --name scylla-node-exporter
 
+override_dh_systemd_start:
+	dh_systemd_start --no-start
+
 override_dh_strip:
 
 override_dh_makeshlibs:

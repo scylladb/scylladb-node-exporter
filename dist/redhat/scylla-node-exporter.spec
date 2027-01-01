@@ -51,6 +51,10 @@ fi
 %postun
 /usr/bin/systemctl daemon-reload ||:
 
+%posttrans
+/usr/bin/systemctl daemon-reload ||:
+/usr/bin/systemctl try-restart scylla-node-exporter.service ||:
+
 %files
 %defattr(-,root,root)
 %config(noreplace) %{_sysconfdir}/sysconfig/scylla-node-exporter

@@ -52,6 +52,23 @@ its temporary build directory, checks it against the release's
 `$GOPATH/bin` is left alone. Set `PROMU_VERSION` to use a different release.
 `--test` fetches upstream's pinned `promtool` the same way.
 
+## Starting the packaged service
+
+After a fresh RPM or Debian install, the administrator or provisioning script
+must start the exporter once the `scylla` user, group and configuration are ready.
+On Debian this replaces the previous automatic start at install time.
+
+```sh
+sudo systemctl start scylla-node-exporter
+```
+
+Debian enables the service at boot. RPM follows the distribution preset.
+To enable it at boot explicitly, run `sudo systemctl enable scylla-node-exporter`.
+
+Upgrades request a restart only for a running exporter. Debian also respects
+`policy-rc.d`. If the service failed, fix the cause and start it manually
+after upgrading.
+
 ## FIPS 140-3
 
 `build.sh` sets `GOFIPS140=v1.0.0` for the build, which selects the frozen,
