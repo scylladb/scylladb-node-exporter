@@ -49,6 +49,25 @@ jobs:
       - name: Extract and strip binary
         run: make strip
 
+      - name: Compare source and relocatable installs
+        run: |
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          python3 scripts/create-relocatable-package.py --output "$tmp"
+          mkdir "$tmp/package"
+          tar -xzf "$tmp"/*.tar.gz -C "$tmp/package" --strip-components=1
+          "$tmp/package/install.sh" --root "$tmp/relocatable"
+
+          # A leftover binary alone must not select the tarball layout.
+          mkdir "$tmp/checkout"
+          ln -s "$PWD"/{build,dist,install.sh} "$tmp/checkout/"
+          touch "$tmp/checkout/node_exporter"
+          "$tmp/checkout/install.sh" --root "$tmp/source"
+          cmp build/node_exporter.stripped "$tmp/source/opt/scylladb/node_exporter/node_exporter"
+          cmp build/node_exporter "$tmp/relocatable/opt/scylladb/node_exporter/node_exporter"
+          diff -u <(cd "$tmp/source" && find . -type f | sort) \
+                  <(cd "$tmp/relocatable" && find . -type f | sort)
+
       - name: Verify binary
         run: |
           file build/node_exporter.stripped
